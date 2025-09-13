@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gerar Planilha • Google Places</title>
+  <style>
+    :root{
+      --bg: #0f172a; --card: #0b1220; --text: #e5e7eb; --muted: #94a3b8; --accent: #22c55e; --accent-2: #06b6d4; --border: #1f2937;
+    }
+    *{ box-sizing: border-box; }
+    body{ margin:0; background:
+      radial-gradient(1200px 600px at 10% -20%, rgba(34,197,94,.18), transparent),
+      radial-gradient(900px 500px at 110% 20%, rgba(6,182,212,.18), transparent),
+      linear-gradient(180deg, #0b1220 0%, #0f172a 100%);
+      color: var(--text); font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    .wrap{ max-width: 960px; margin: 0 auto; padding: 36px 20px 56px; }
+    .hero{ text-align:center; margin-bottom: 28px; position: relative; }
+    .hero .badge{ display:inline-block; padding:6px 10px; border-radius:999px; font-size:12px; color:#02201a; background:linear-gradient(90deg, var(--accent), var(--accent-2)); margin-bottom:10px; font-weight:700; }
+    .hero h1{ font-weight:800; letter-spacing:.2px; font-size: clamp(24px, 4vw, 40px); margin: 0 0 8px; }
+    .hero p{ margin:0; color: var(--muted); font-size: 15px; }
+    .card{ background:
+        linear-gradient(180deg, rgba(255,255,255,.02), transparent),
+        linear-gradient(180deg, rgba(255,255,255,.02), transparent), var(--card);
+      border:1px solid var(--border); border-radius: 16px; padding: 22px; box-shadow: 0 18px 40px rgba(0,0,0,.35);
+      max-width: 760px; margin: 0 auto; position: relative; overflow:hidden; }
+    .card::before{ content:''; position:absolute; inset:-1px; border-radius:16px; padding:1px;
+      background: linear-gradient(90deg, rgba(34,197,94,.45), rgba(6,182,212,.45));
+      -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+      -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; z-index: 0; }
+    .card > *{ position: relative; z-index: 1; }
+    label{ display:block; margin:.75rem 0 .35rem; color: #cbd5e1; font-weight:600; }
+    input{ width:100%; padding:12px 14px; border-radius:10px; border:1px solid var(--border); background:#0a1020; color:var(--text); transition: border-color .15s ease, box-shadow .15s ease; }
+    input:focus{ outline:none; border-color:#22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.15); }
+    .row{ display:grid; grid-template-columns: 2fr 1fr; gap:12px; }
+    .muted{ color: var(--muted); font-size: 13px; margin-top: 10px; }
+    button{ margin-top: 18px; padding: 12px 16px; border-radius: 10px; border:1px solid rgba(255,255,255,.12); background: linear-gradient(90deg, var(--accent), var(--accent-2)); color:#021016; font-weight:700; cursor:pointer; }
+    button:hover{ filter: brightness(1.05); }
+    .foot{ text-align:center; color:var(--muted); font-size:12px; margin-top: 24px; }
+    .brand{ position: fixed; right: 16px; bottom: 16px; font-size: 11px; color: #9ca3af; opacity:.85; }
+    .err{ color:#fda4af; font-size: 13px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hero">
+      <div class="badge">Google Places • Exportador</div>
+      <h1>Planilha de Empresas do Google Maps</h1>
+      <p>Informe a consulta e a quantidade. Baixe o Excel com 1 clique.</p>
+    </div>
+    <div class="card">
+      <form id="form">
+        <label for="query">Consulta</label>
+        <input id="query" name="query" type="text" placeholder="ex.: restaurantes em Santos" required>
+        <div class="row">
+          <div>
+            <label for="language">Idioma</label>
+            <input id="language" name="language" type="text" value="pt-BR" placeholder="pt-BR">
+          </div>
+          <div>
+            <label for="region">Região</label>
+            <input id="region" name="region" type="text" placeholder="br">
+          </div>
+        </div>
+        <label for="limit">Quantidade de empresas</label>
+        <input id="limit" name="limit" type="number" min="1" max="120" value="40" required>
+        <p class="muted">Sua chave fica segura no servidor (Netlify Function). Nada é exposto no navegador.</p>
+        <button id="btn" type="submit">Gerar e baixar Excel</button>
+        <div id="err" class="err" style="display:none"></div>
+      </form>
+    </div>
+    <div class="foot">Feito com Google Places API • Apenas para fins demonstrativos</div>
+  </div>
+  <div class="brand">MVP</div>
+  <script>
+    function slugify(text){
+      if(!text) return 'resultado';
+      const noAccents = text.normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+      let out = noAccents.toLowerCase().trim().replace(/[\s\-/\\]+/g,'_').replace(/[^a-z0-9_]/g,'').replace(/^_+|_+$/g,'');
+      return out || 'resultado';
+    }
+    async function handleSubmit(e){
+      e.preventDefault();
+      const btn = document.getElementById('btn');
+      const err = document.getElementById('err');
+      err.style.display='none'; err.textContent='';
+      btn.disabled = true; btn.textContent = 'Gerando...';
+      try{
+        const query = document.getElementById('query').value.trim();
+        const limit = parseInt(document.getElementById('limit').value||'40',10);
+        const language = document.getElementById('language').value || 'pt-BR';
+        const region = document.getElementById('region').value || '';
+        const res = await fetch('/.netlify/functions/download', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query, limit, language, region })
+        });
+        if(!res.ok){
+          const txt = await res.text();
+          throw new Error(txt || ('HTTP '+res.status));
+        }
+        const blob = await res.blob();
+        const cd = res.headers.get('content-disposition')||'';
+        const m = /filename="?([^";]+)"?/i.exec(cd);
+        const name = m ? m[1] : (slugify(query)+'.xlsx');
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = name; document.body.appendChild(a); a.click();
+        URL.revokeObjectURL(url); a.remove();
+      }catch(ex){
+        err.textContent = 'Falha ao gerar: ' + (ex.message||ex);
+        err.style.display = 'block';
+      }finally{
+        btn.disabled = false; btn.textContent = 'Gerar e baixar Excel';
+      }
+    }
+    document.getElementById('form').addEventListener('submit', handleSubmit);
+  </script>
+</body>
+</html>
+
